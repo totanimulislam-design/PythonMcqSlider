@@ -7,6 +7,12 @@
   font-display: swap;
   unicode-range: U+0964-0965, U+0980-09FF, U+200C-200D, U+25CC;
 }
+@font-face {
+  font-family: Lipishree;
+  src: url("./fonts/lipishree.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+0964-0965, U+0980-09FF, U+200C-200D, U+25CC;
+}
 :root {
   font-family: Kalpurush, "Inter Variable", sans-serif;
   color: var(--text);
@@ -293,6 +299,54 @@ textarea:focus {
 }
 .themes svg {
   width: 15px;
+}
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+.look > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.look b {
+  font-weight: 550;
+  color: var(--soft);
+}
+.look select,
+.look input {
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--soft);
+  cursor: pointer;
+}
+.look select {
+  min-width: 0;
+  padding: 0 8px;
+}
+.look input {
+  width: 38px;
+  padding: 4px;
+}
+.look button {
+  padding: 6px;
+}
+.look button:disabled {
+  visibility: hidden;
+}
+.look svg {
+  width: 15px;
+  height: 15px;
+}
+.look p {
+  width: 100%;
+  margin: 0;
+  font-size: 12.5px;
 }
 .expand {
   padding: 6px;

@@ -1,3 +1,4 @@
+import { stackOf, type Look } from "./fonts";
 import { type Quiz } from "./quiz";
 import {
   badge,
@@ -19,6 +20,7 @@ let loading: Promise<void> | undefined;
 export const fontsReady = () =>
   (loading ??= Promise.all([
     document.fonts.load("16px Kalpurush", "ক"),
+    document.fonts.load("16px Lipishree", "ক"),
     document.fonts.load('650 39px "Inter Variable"'),
     document.fonts.load('16px "JetBrains Mono"'),
     document.fonts.ready,
@@ -72,6 +74,7 @@ export function draw(
   q: Quiz,
   n: number,
   theme: number,
+  look: Look,
   {
     reveal = false,
     width: w = 1920,
@@ -117,11 +120,12 @@ export function draw(
     size: number,
     bold: number,
     ink = inkOf(t),
-    code = false,
+    font = sans,
   ) {
+    const code = font === mono;
     let lines: string[] = [];
     do {
-      c.font = `${bold} ${size}px ${code ? mono : sans}`;
+      c.font = `${bold} ${size}px ${font}`;
       lines = [];
       for (const row of value.split("\n")) {
         let line = "";
@@ -138,20 +142,20 @@ export function draw(
     } while (size > 6);
     c.fillStyle = ink;
     c.textBaseline = "middle";
-    // Tall Bangla marks can reach a little past the line height.
-    const used = Math.min(
-      width,
-      Math.max(...lines.map((line) => c.measureText(line).width)),
-    );
-    const tall = lines.length * size * 1.25 + size * 0.7;
-    areas.push([
-      (c.textAlign === "center" ? x - used / 2 : x) - 10,
-      y + (height - tall) / 2,
-      used + 20,
-      tall,
-    ]);
+    const middle = (i: number) =>
+      y + height / 2 + (i - (lines.length - 1) / 2) * size * 1.25;
+    // Bangla marks and swashes can reach well outside the text's own box, so
+    // the area is measured from the ink.
+    const metrics = lines.map((line) => c.measureText(line));
+    const most = (of: (m: TextMetrics, i: number) => number) =>
+      Math.max(...metrics.map(of));
+    const x1 = x - most((m) => m.actualBoundingBoxLeft) - 10;
+    const x2 = x + most((m) => m.actualBoundingBoxRight) + 10;
+    const y1 = -most((m, i) => m.actualBoundingBoxAscent - middle(i)) - 10;
+    const y2 = most((m, i) => m.actualBoundingBoxDescent + middle(i)) + 10;
+    areas.push([x1, y1, x2 - x1, y2 - y1]);
     lines.forEach((line, i) => {
-      const cy = y + height / 2 + (i - (lines.length - 1) / 2) * size * 1.25;
+      const cy = middle(i);
       if (code && c.measureText(line).width <= width) {
         let dx = x;
         for (const token of line.split(
@@ -173,11 +177,23 @@ export function draw(
       } else c.fillText(line, x, cy, width);
     });
   }
+  const { question, options } = look;
+  const optionFont = stackOf(options.font);
   const [tx, ty, tw, th] = at.title;
-  text(q.title, tx, ty, tw, th, 60, 720);
+  text(
+    q.title,
+    tx,
+    ty,
+    tw,
+    th,
+    60,
+    720,
+    question.color || inkOf(t),
+    stackOf(question.font),
+  );
   if (at.code) {
     const [x, y, width, height] = at.code;
-    text(q.code, x + 36, y + 20, width - 72, height - 40, 44, 500, undefined, true);
+    text(q.code, x + 36, y + 20, width - 72, height - 40, 44, 500, undefined, mono);
   }
   const [px, py, pw, ph] = at.pill;
   c.textAlign = "center";
@@ -195,7 +211,17 @@ export function draw(
     const [x, y, width, h] = box;
     const [bx, , b] = tile(box);
     c.textAlign = "center";
-    text(q.labels[i], bx + b / 2, y, b, h, b * 0.6, 700, badgeInk(t, isCorrect(i)));
+    text(
+      q.labels[i],
+      bx + b / 2,
+      y,
+      b,
+      h,
+      b * 0.6,
+      700,
+      badgeInk(t, isCorrect(i)),
+      optionFont,
+    );
     c.textAlign = "left";
     text(
       q.options[i],
@@ -205,12 +231,14 @@ export function draw(
       h - 12,
       43,
       550,
-      isCorrect(i) ? "#ffffff" : inkOf(t),
+      // The revealed answer sits on green, so it is always white.
+      isCorrect(i) ? "#ffffff" : options.color || inkOf(t),
+      optionFont,
     );
   });
   return areas;
 }
-export async function exportDeck(slides: Quiz[], theme: number) {
+export async function exportDeck(slides: Quiz[], theme: number, look: Look) {
   await fontsReady();
   const { default: PowerPoint } = await import("pptxgenjs");
   const deck = new PowerPoint();
@@ -218,7 +246,7 @@ export async function exportDeck(slides: Quiz[], theme: number) {
   deck.title = "Python Quiz";
   const canvas = document.createElement("canvas");
   slides.forEach((q, i) => {
-    draw(canvas, q, i, theme);
+    draw(canvas, q, i, theme, look);
     const page = deck.addSlide();
     page.addImage({
       data: canvas.toDataURL("image/jpeg", 0.95),
