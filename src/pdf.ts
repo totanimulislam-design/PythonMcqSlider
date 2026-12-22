@@ -1,4 +1,5 @@
 import { jsPDF } from "jspdf";
+import { type Look } from "./fonts";
 import { type Quiz } from "./quiz";
 import { draw, fontsReady, layout } from "./render";
 import { themes } from "./themes";
@@ -11,7 +12,7 @@ const PAGE = [960, 540];
  * shared between pages. The text goes on top as 360 dpi images, because jsPDF
  * cannot shape Bangla text.
  */
-export async function exportPdf(slides: Quiz[], theme: number) {
+export async function exportPdf(slides: Quiz[], theme: number, look: Look) {
   await fontsReady();
   const pdf = new jsPDF({
     orientation: "landscape",
@@ -31,7 +32,7 @@ export async function exportPdf(slides: Quiz[], theme: number) {
     const art = JSON.stringify(layout(slides[i], themes[theme]));
     let image = "";
     if (!shared.has(art)) {
-      draw(canvas, slides[i], i, theme, { width: 3840, layer: "art" });
+      draw(canvas, slides[i], i, theme, look, { width: 3840, layer: "art" });
       image = canvas.toDataURL("image/jpeg", 0.93);
       shared.add(art);
     }
@@ -39,7 +40,7 @@ export async function exportPdf(slides: Quiz[], theme: number) {
     pdf.addImage(image, "JPEG", 0, 0, PAGE[0], PAGE[1], art);
     // 4800 pixels across the 1600-unit slide is 3 per unit, or 360 dpi. Only the
     // areas with text are stored, which keeps the export fast.
-    const areas = draw(canvas, slides[i], i, theme, {
+    const areas = draw(canvas, slides[i], i, theme, look, {
       width: 4800,
       layer: "text",
     });

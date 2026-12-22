@@ -18,22 +18,34 @@ import {
   CodeXml,
   CloudCheck,
   Undo2,
+  RotateCcw,
 } from "lucide-react";
+import {
+  fonts,
+  hasBangla,
+  readLook,
+  stackOf,
+  type FontId,
+  type Look,
+  type TextLook,
+} from "./fonts";
 import { banglaExample, example, parse, type Quiz } from "./quiz";
 import { draw, exportDeck, fontsReady } from "./render";
-import { styles, themes } from "./themes";
+import { inkOf, styles, themes } from "./themes";
 import { exportPdf } from "./pdf";
 
 function Slide({
   q,
   i,
   t,
+  look,
   show = false,
   small = false,
 }: {
   q: Quiz;
   i: number;
   t: number;
+  look: Look;
   show?: boolean;
   small?: boolean;
 }) {
@@ -42,14 +54,17 @@ function Slide({
     let active = true;
     function paint() {
       if (active && ref.current)
-        draw(ref.current, q, i, t, { reveal: show, width: small ? 400 : 1920 });
+        draw(ref.current, q, i, t, look, {
+          reveal: show,
+          width: small ? 400 : 1920,
+        });
     }
     paint();
     fontsReady().then(paint, paint);
     return () => {
       active = false;
     };
-  }, [q, i, t, show, small]);
+  }, [q, i, t, look, show, small]);
   return (
     <canvas
       ref={ref}
@@ -70,7 +85,8 @@ export default function App() {
   const [init] = useState(saved),
     [raw, setRaw] = useState<string>(init?.raw ?? example),
     [deck, setDeck] = useState<string>(init?.deck ?? example),
-    [theme, setTheme] = useState<number>(themes[init?.theme] ? init.theme : 0);
+    [theme, setTheme] = useState<number>(themes[init?.theme] ? init.theme : 0),
+    [look, setLook] = useState<Look>(() => readLook(init?.look));
   const [i, index] = useState(0),
     [show, reveal] = useState(false),
     [mode, setMode] = useState(""),
@@ -87,7 +103,7 @@ export default function App() {
     list = useMemo(() => parse(deck).slides, [deck]),
     q = list[i],
     count = list.length;
-  const slide = <Slide q={q} i={i} t={theme} show={show} />;
+  const slide = <Slide q={q} i={i} t={theme} look={look} show={show} />;
   const present = mode === "present",
     expanded = present || mode === "expand";
   function go(j: number) {
@@ -110,12 +126,15 @@ export default function App() {
   }
   useEffect(() => {
     try {
-      localStorage.setItem("pyslides-v1", JSON.stringify({ raw, deck, theme }));
+      localStorage.setItem(
+        "pyslides-v1",
+        JSON.stringify({ raw, deck, theme, look }),
+      );
       save(true);
     } catch {
       save(false);
     }
-  }, [raw, deck, theme]);
+  }, [raw, deck, theme, look]);
   useEffect(() => {
     if (!menu) return;
     function outside(e: PointerEvent) {
@@ -156,8 +175,8 @@ export default function App() {
   async function download(format: "pdf" | "pptx") {
     setBusy(true);
     try {
-      if (format === "pdf") await exportPdf(list, theme);
-      else await exportDeck(list, theme);
+      if (format === "pdf") await exportPdf(list, theme, look);
+      else await exportDeck(list, theme, look);
       say(`${format.toUpperCase()} exported successfully`);
     } catch (error) {
       console.error("Export failed", error);
@@ -165,6 +184,9 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+  function restyle(part: keyof Look, change: Partial<TextLook>) {
+    setLook((old) => ({ ...old, [part]: { ...old[part], ...change } }));
   }
   function open(view: string) {
     reveal(false);
@@ -379,7 +401,13 @@ export default function App() {
                                   aria-pressed={j === theme}
                                   onClick={() => setTheme(j)}
                                 >
-                                  <Slide q={q ?? sample} i={i} t={j} small />
+                                  <Slide
+                                    q={q ?? sample}
+                                    i={i}
+                                    t={j}
+                                    look={look}
+                                    small
+                                  />
                                   <span>
                                     {item.name}
                                     {j === theme && <Check />}
@@ -401,6 +429,54 @@ export default function App() {
                 <Maximize />
               </button>
             </div>
+            <div className="look">
+              {(
+                [
+                  ["question", "Question"],
+                  ["options", "Options"],
+                ] as const
+              ).map(([part, label]) => (
+                <div key={part} role="group" aria-label={`${label} text`}>
+                  <b>{label}</b>
+                  <select
+                    aria-label={`${label} font`}
+                    value={look[part].font}
+                    style={{ fontFamily: stackOf(look[part].font) }}
+                    onChange={(e) =>
+                      restyle(part, { font: e.target.value as FontId })
+                    }
+                  >
+                    {fonts.map((font) => (
+                      <option
+                        key={font.id}
+                        value={font.id}
+                        style={{ fontFamily: stackOf(font.id) }}
+                      >
+                        {font.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="color"
+                    aria-label={`${label} color`}
+                    title={`${label} color`}
+                    value={look[part].color || inkOf(themes[theme])}
+                    onChange={(e) => restyle(part, { color: e.target.value })}
+                  />
+                  <button
+                    aria-label={`Use theme color for ${label.toLowerCase()}`}
+                    title="Use theme color"
+                    disabled={!look[part].color}
+                    onClick={() => restyle(part, { color: "" })}
+                  >
+                    <RotateCcw />
+                  </button>
+                </div>
+              ))}
+              {!hasBangla(deck) && (
+                <p>These fonts apply to Bangla text. English text uses Inter.</p>
+              )}
+            </div>
             {slide}
             {navigation}
             <div ref={strip} className="strip">
@@ -411,7 +487,7 @@ export default function App() {
                   onClick={() => go(j)}
                   aria-label={"Slide " + (j + 1)}
                 >
-                  <Slide q={item} i={j} t={theme} small />
+                  <Slide q={item} i={j} t={theme} look={look} small />
                   <span>{j + 1}</span>
                 </button>
               ))}
