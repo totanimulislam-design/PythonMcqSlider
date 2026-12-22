@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Play,
+  Plus,
   Download,
   Upload,
   Trash2,
@@ -29,7 +30,7 @@ import {
   type Look,
   type TextLook,
 } from "./fonts";
-import { banglaExample, example, parse, type Quiz } from "./quiz";
+import { append, banglaExample, example, parse, type Quiz } from "./quiz";
 import { draw, exportDeck, fontsReady } from "./render";
 import { inkOf, styles, themes } from "./themes";
 import { exportPdf } from "./pdf";
@@ -74,6 +75,7 @@ function Slide({
   );
 }
 const sample = parse(example).slides[0];
+const plural = (n: number) => `${n} slide${n === 1 ? "" : "s"}`;
 const saved = () => {
   try {
     return JSON.parse(localStorage.getItem("pyslides-v1") || "null");
@@ -110,19 +112,48 @@ export default function App() {
     index(Math.max(0, Math.min(j, count - 1)));
     reveal(false);
   }
-  function generate() {
-    if (!slides.length || errors) {
-      say("Check the format: each question needs at least two choices.");
-      return;
-    }
-    setDeck(raw);
-    go(0);
+  function readable() {
+    if (slides.length && !errors) return true;
+    say("Check the format: each question needs at least two choices.");
+    return false;
+  }
+  function showPreview() {
     if (window.innerWidth <= 820)
       strip.current?.parentElement?.scrollIntoView({
         behavior: "smooth",
         block: "center",
       });
-    say(`${slides.length} slide${slides.length === 1 ? "" : "s"} generated`);
+  }
+  function generate() {
+    if (!readable()) return;
+    setDeck(raw);
+    go(0);
+    showPreview();
+    say(`${plural(slides.length)} generated`);
+  }
+  function add() {
+    if (raw.trim() && !readable()) return;
+    const next = append(deck, raw);
+    if (next.added < 0) {
+      say("Could not add these. Number each question (1. 2. 3.) and try again.");
+      return;
+    }
+    if (!next.added) {
+      say("No new questions yet. Paste them in the box, then add them.");
+      editor.current?.focus();
+      return;
+    }
+    // The editor gets the whole deck, so generating again keeps every slide.
+    setDeck(next.deck);
+    setRaw(next.deck);
+    backup("");
+    index(count);
+    reveal(false);
+    showPreview();
+    say(
+      `${plural(next.added)} added` +
+        (next.skipped ? ` · ${next.skipped} already in the deck` : ""),
+    );
   }
   useEffect(() => {
     try {
@@ -360,14 +391,27 @@ export default function App() {
                 </button>
               )}
             </div>
-            <button
-              className="primary generate"
-              disabled={!raw.trim()}
-              onClick={generate}
-            >
-              <Sparkles />
-              Generate Slides
-            </button>
+            <div className="build">
+              <button
+                className="primary"
+                disabled={!raw.trim()}
+                onClick={generate}
+                title="Make a new set of slides from this text"
+              >
+                <Sparkles />
+                Generate Slides
+              </button>
+              {count > 0 && (
+                <button
+                  className="outline"
+                  onClick={add}
+                  title="Keep the current slides and add new questions after them"
+                >
+                  <Plus />
+                  Add to Slides
+                </button>
+              )}
+            </div>
           </section>
           <section className="panel right">
             <div className="heading">
@@ -536,6 +580,11 @@ export default function App() {
                 </p>
                 <p>
                   Select Generate Slides after editing to update the preview.
+                  To add questions later, clear the box or go to the end of it,
+                  paste the new ones and select Add to Slides. Your current
+                  slides stay, and questions they already have are skipped.
+                </p>
+                <p>
                   Export a PDF for crisp, zoom-friendly slides or a PPTX to
                   continue editing in presentation software.
                 </p>

@@ -271,13 +271,19 @@ textarea:focus {
   color: var(--danger);
   background: none;
 }
-.generate {
-  width: 100%;
+.build {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.build button {
+  flex: 1 1 150px;
+  padding: 0 12px;
   font-size: 15px;
   font-weight: 610;
   height: 47px;
 }
-.generate svg {
+.build svg {
   width: 19px;
   height: 19px;
 }
