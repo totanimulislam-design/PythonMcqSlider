@@ -54,6 +54,8 @@ export type Quiz = {
   options: string[];
   answer: number;
   labels: string;
+  /** The input lines this question was read from. */
+  source: string;
 };
 const letters = "ABCDEFGH";
 const banglaLetters = "কখগঘঙচছজ";
@@ -81,6 +83,7 @@ const normal = (s: string) => s.trim().normalize("NFC").toLowerCase();
 export function parse(text: string) {
   const slides: Quiz[] = [];
   let lines: string[] = [],
+    source: string[] = [],
     options: string[] = [],
     answer = -1,
     labels = letters,
@@ -104,8 +107,10 @@ export function parse(text: string) {
         options,
         answer: answer < options.length ? answer : -1,
         labels,
+        source: source.join("\n").trim(),
       });
     lines = [];
+    source = [];
     options = [];
     answer = -1;
     labels = letters;
@@ -115,17 +120,25 @@ export function parse(text: string) {
     const s = raw.trim();
     if (s.startsWith("```")) {
       fence = !fence;
+      source.push(raw);
       continue;
     }
     if (fence) {
       lines.push(raw);
+      source.push(raw);
       continue;
     }
-    if (!s || /^-{3,}$/.test(s)) continue;
+    if (!s || /^-{3,}$/.test(s)) {
+      // After a rule, a number starts a new question, not another choice.
+      if (s && options.length) numbered = false;
+      if (source.length) source.push(raw);
+      continue;
+    }
     const key = s.match(answerLine[0]) ?? s.match(answerLine[1]);
     const choice = s.match(choiceLine);
     const q = s.match(questionLine);
     if (key && options.length) {
+      source.push(raw);
       const val = key[1].trim();
       answer = answerLabel.test(val)
         ? labelIndex(val[0])
@@ -139,6 +152,7 @@ export function parse(text: string) {
       if (!options.length && banglaLetters.includes(choice[1]))
         labels = banglaLetters;
       options.push(choice[2]);
+      source.push(raw);
     } else if (
       q &&
       lines.length &&
@@ -151,11 +165,48 @@ export function parse(text: string) {
         if (/[০-৯]/.test(q[1])) labels = banglaLetters;
       }
       options.push(q[2]);
+      source.push(raw);
     } else if (options.length || (q && !lines.length)) {
       finish();
       lines.push(q ? q[2] : s);
-    } else lines.push(lines.length ? raw : s);
+      source.push(raw);
+    } else {
+      lines.push(lines.length ? raw : s);
+      source.push(raw);
+    }
   }
   finish();
   return { slides, errors };
+}
+
+const same = (a: Quiz, b: Quiz) =>
+  a.title === b.title &&
+  a.code === b.code &&
+  a.options.join("\n") === b.options.join("\n");
+
+/**
+ * Adds the questions in `text` to the end of `deck`, leaving out any the deck
+ * already has. `added` is -1 when the joined text would not read back as the
+ * same questions, in which case the deck must be left alone.
+ */
+export function append(deck: string, text: string) {
+  const old = parse(deck).slides;
+  const incoming = parse(text).slides;
+  const fresh = incoming.filter((q) => !old.some((o) => same(o, q)));
+  const skipped = incoming.length - fresh.length;
+  if (!fresh.length) return { deck, added: 0, skipped };
+  const joined = [deck.trim(), fresh.map((q) => q.source).join("\n\n")]
+    .filter(Boolean)
+    .join("\n\n---\n\n");
+  const expected = [...old, ...fresh];
+  const result = parse(joined);
+  const intact =
+    !result.errors &&
+    result.slides.length === expected.length &&
+    result.slides.every(
+      (q, i) => same(q, expected[i]) && q.answer === expected[i].answer,
+    );
+  return intact
+    ? { deck: joined, added: fresh.length, skipped }
+    : { deck, added: -1, skipped };
 }
