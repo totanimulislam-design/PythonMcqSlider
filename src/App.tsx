@@ -20,6 +20,8 @@ import {
   CloudCheck,
   Undo2,
   RotateCcw,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import {
   fonts,
@@ -92,6 +94,7 @@ export default function App() {
     [look, setLook] = useState<Look>(() => readLook(init?.look));
   const [i, index] = useState(0),
     [show, reveal] = useState(false),
+    [showAll, setShowAll] = useState(false),
     [mode, setMode] = useState(""),
     [menu, toggle] = useState(false),
     [busy, setBusy] = useState(false),
@@ -105,13 +108,41 @@ export default function App() {
   const { slides, errors } = useMemo(() => parse(raw), [raw]),
     list = useMemo(() => parse(deck).slides, [deck]),
     q = list[i],
-    count = list.length;
-  const slide = <Slide q={q} i={i} t={theme} look={look} show={show} />;
+    count = list.length,
+    // Slides that have an answer key; Reveal-all only applies to these.
+    answerCount = list.filter((s) => s.answer >= 0).length;
+  // The main slide shows its answer when either its own switch or
+  // Reveal-all is on.
+  const shown = showAll || show;
+  const slide = <Slide q={q} i={i} t={theme} look={look} show={shown} />;
   const present = mode === "present",
     expanded = present || mode === "expand";
   function go(j: number) {
     index(Math.max(0, Math.min(j, count - 1)));
-    reveal(false);
+    // Reveal-all stays on while moving between slides; the single-slide
+    // reveal resets, as before.
+    if (!showAll) reveal(false);
+  }
+  function toggleAll() {
+    if (showAll) {
+      setShowAll(false);
+      reveal(false);
+      say("All answers hidden");
+    } else {
+      setShowAll(true);
+      say(
+        answerCount === 1
+          ? "Answer revealed on all slides"
+          : `${answerCount} answers revealed on all slides`,
+      );
+    }
+  }
+  function toggleCurrent() {
+    // With Reveal-all on, the current-slide switch turns everything off.
+    if (showAll) {
+      setShowAll(false);
+      reveal(false);
+    } else reveal(!show);
   }
   function readable() {
     if (slides.length && !errors) return true;
@@ -128,6 +159,9 @@ export default function App() {
   function generate() {
     if (!readable()) return;
     setDeck(raw);
+    // A newly generated deck starts with every answer hidden.
+    setShowAll(false);
+    reveal(false);
     go(0);
     showPreview();
     say(`${plural(slides.length)} generated`);
@@ -149,6 +183,8 @@ export default function App() {
     setRaw(next.deck);
     backup("");
     index(count);
+    // Added slides start hidden, even if Reveal-all was on.
+    setShowAll(false);
     reveal(false);
     showPreview();
     say(
@@ -198,7 +234,7 @@ export default function App() {
       if (e.key === "ArrowRight") go(i + 1);
       if (e.code === "Space" && q?.answer >= 0) {
         e.preventDefault();
-        reveal(!show);
+        toggleCurrent();
       }
     }
     window.addEventListener("keydown", key);
@@ -221,6 +257,8 @@ export default function App() {
     setLook((old) => ({ ...old, [part]: { ...old[part], ...change } }));
   }
   function open(view: string) {
+    // Keep Reveal-all: Present/Expand starts with every answer shown if
+    // that is on; the single-slide reveal still resets, as before.
     reveal(false);
     setMode(view);
   }
@@ -245,16 +283,40 @@ export default function App() {
           <ChevronRight />
         </button>
       </div>
-      <button
-        className="answer"
-        role="switch"
-        aria-checked={show}
-        disabled={!q || q.answer < 0}
-        onClick={() => reveal(!show)}
-      >
-        {q && q.answer < 0 ? "No answer key" : "Show answer"}
-        <span className="switch" />
-      </button>
+      <div className="answer-actions">
+        <button
+          className="all-answer"
+          aria-pressed={showAll}
+          disabled={!answerCount}
+          onClick={toggleAll}
+          title={
+            showAll
+              ? "Hide the answers on every slide"
+              : "Show the correct answer on every slide, thumbnails included"
+          }
+        >
+          {showAll ? <EyeOff /> : <Eye />}
+          {showAll ? "Hide all answers" : "Reveal all answers"}
+          {!showAll && answerCount > 0 && (
+            <span className="all-count">({answerCount})</span>
+          )}
+        </button>
+        <button
+          className="answer"
+          role="switch"
+          aria-checked={shown}
+          disabled={!q || q.answer < 0}
+          onClick={toggleCurrent}
+          title={
+            showAll
+              ? "All answers are shown — click to hide them"
+              : "Show the answer on this slide only"
+          }
+        >
+          {q && q.answer < 0 ? "No answer key" : "Show answer"}
+          <span className="switch" />
+        </button>
+      </div>
     </div>
   );
   return (
@@ -528,12 +590,19 @@ export default function App() {
             <div ref={strip} className="strip">
               {list.map((item, j) => (
                 <button
-                  className={j === i ? "current" : ""}
+                  className={
+                    (j === i ? "current " : "") +
+                    (showAll && item.answer >= 0 ? "revealed" : "")
+                  }
                   key={j}
                   onClick={() => go(j)}
-                  aria-label={"Slide " + (j + 1)}
+                  aria-label={
+                    "Slide " +
+                    (j + 1) +
+                    (showAll && item.answer >= 0 ? " (answer shown)" : "")
+                  }
                 >
-                  <Slide q={item} i={j} t={theme} look={look} small />
+                  <Slide q={item} i={j} t={theme} look={look} small show={showAll} />
                   <span>{j + 1}</span>
                 </button>
               ))}
@@ -579,6 +648,9 @@ export default function App() {
                 <p>
                   Repeat for each MCQ. An optional Answer or উত্তর line enables
                   answer reveal and adds the key to PowerPoint speaker notes.
+                  Select Reveal all answers to show the key on every slide at
+                  once — thumbnails included — or Show answer to reveal only
+                  the current slide.
                 </p>
                 <p>
                   Select Generate Slides after editing to update the preview.
