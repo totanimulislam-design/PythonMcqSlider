@@ -11,6 +11,8 @@ export type Theme = {
   accent: string;
   /** Supporting colours: aurora curtains, glass orbs, the second neon tube. */
   extra: string[];
+  /** The shape of the lights in an aurora theme; curtains if left out. */
+  sky?: "ribbons" | "corona";
 };
 
 // The saved deck stores a theme by its position, so add new themes at the end
@@ -181,6 +183,59 @@ export const themes: Theme[] = [
     mid: "#050a18",
     accent: "#79d8ff",
     extra: ["#2fb4ff", "#25e0c0", "#5a5cff"],
+  },
+  {
+    name: "Golden Aurora",
+    style: "aurora",
+    base: "#070502",
+    mid: "#140c05",
+    accent: "#ffc861",
+    extra: ["#ffb02e", "#ff6b4a", "#b04dff"],
+  },
+  {
+    name: "Sakura Aurora",
+    style: "aurora",
+    sky: "ribbons",
+    base: "#080308",
+    mid: "#160815",
+    accent: "#ff9fd2",
+    extra: ["#ff5fae", "#a45cff", "#ff9a76"],
+  },
+  {
+    name: "Cosmic Aurora",
+    style: "aurora",
+    sky: "ribbons",
+    base: "#030310",
+    mid: "#0a0722",
+    accent: "#8fb4ff",
+    extra: ["#4d6bff", "#d13dff", "#1fe0e6"],
+  },
+  {
+    name: "Lagoon Aurora",
+    style: "aurora",
+    sky: "ribbons",
+    base: "#01070a",
+    mid: "#04141a",
+    accent: "#5ff0e0",
+    extra: ["#14d9c4", "#2b7bff", "#7dff9a"],
+  },
+  {
+    name: "Emerald Corona",
+    style: "aurora",
+    sky: "corona",
+    base: "#010604",
+    mid: "#04120c",
+    accent: "#8dff9e",
+    extra: ["#2fe86b", "#11c9a5", "#c6ff4d"],
+  },
+  {
+    name: "Magenta Corona",
+    style: "aurora",
+    sky: "corona",
+    base: "#060208",
+    mid: "#120618",
+    accent: "#f29bff",
+    extra: ["#e23dff", "#ff3d8b", "#4d7dff"],
   },
 ];
 function classic(

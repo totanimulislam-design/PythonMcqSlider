@@ -1,6 +1,7 @@
 import { stackOf, type Look } from "./fonts";
 import { type Quiz } from "./quiz";
 import {
+  backdrop,
   badge,
   badgeInk,
   panel,
@@ -10,6 +11,7 @@ import {
   tick,
   type Box,
 } from "./skins";
+import { type Surface } from "./surface";
 import { inkOf, textOn, themes, type Theme } from "./themes";
 // Kalpurush only covers Bangla (see its unicode-range), so Latin text falls
 // through to the second font.
@@ -58,17 +60,19 @@ export function layout(q: Quiz, t: Theme) {
     code: q.code
       ? ([left, top, leftWidth, Math.min(bottom - top, code), 21] as Box)
       : null,
-    options: q.options.map(
-      (_, i): Box => [right, top + i * (h + gap), rightWidth, h, 24],
-    ),
+    options: q.options.map((_, i): Box => [
+      right,
+      top + i * (h + gap),
+      rightWidth,
+      h,
+      24,
+    ]),
   };
 }
 
-/**
- * Draws a slide. `layer` limits it to the artwork (background, cards, letter
- * tiles) or to the text on a transparent canvas; the PDF stores them apart.
- * Returns the areas that contain text, as [x, y, width, height].
- */
+type Layer = "backdrop" | "cards" | "text";
+
+/** Draws a slide on a canvas. */
 export function draw(
   canvas: HTMLCanvasElement,
   q: Quiz,
@@ -78,15 +82,33 @@ export function draw(
   {
     reveal = false,
     width: w = 1920,
-    layer,
-  }: { reveal?: boolean; width?: number; layer?: "art" | "text" } = {},
+  }: { reveal?: boolean; width?: number } = {},
 ) {
-  const t = themes[theme];
   const k = w / 1600;
   canvas.width = w;
   canvas.height = (w * 9) / 16;
   const c = canvas.getContext("2d")!;
   c.scale(k, k);
+  paint(c, q, n, theme, look, { reveal, k });
+}
+
+/**
+ * Draws a slide in slide units; `k` is the number of pixels in one. `layer`
+ * limits it to one part: the PDF stores each part only as often as it changes.
+ */
+export function paint(
+  c: Surface,
+  q: Quiz,
+  n: number,
+  theme: number,
+  look: Look,
+  {
+    reveal = false,
+    k = 1,
+    layer,
+  }: { reveal?: boolean; k?: number; layer?: Layer },
+) {
+  const t = themes[theme];
   const at = layout(q, t);
   const tile = ([x, y, , h]: Box): Box => {
     const b = Math.min(68, h * 0.72);
@@ -94,21 +116,21 @@ export function draw(
   };
   const isCorrect = (i: number) => reveal && i === q.answer;
 
+  if (layer === "backdrop") return backdrop(c, t, k);
   if (layer !== "text") {
-    const s = scene(t, w);
-    c.drawImage(s.image, 0, 0, 1600, 900);
-    if (at.titleCard) panel(c, t, s, k, "card", at.titleCard);
-    panel(c, t, s, k, "pill", at.pill);
-    if (at.code) panel(c, t, s, k, "code", at.code);
+    const { image, frost } = scene(t, layer ? 1920 : k * 1600);
+    if (!layer) c.drawImage(image, 0, 0, 1600, 900);
+    if (at.titleCard) panel(c, t, frost, k, "card", at.titleCard);
+    panel(c, t, frost, k, "pill", at.pill);
+    if (at.code) panel(c, t, frost, k, "code", at.code);
     at.options.forEach((box, i) => {
-      panel(c, t, s, k, "option", box, isCorrect(i));
+      panel(c, t, frost, k, "option", box, isCorrect(i));
       badge(c, t, k, tile(box), isCorrect(i));
       if (isCorrect(i) && t.style !== "classic")
         tick(c, box[0] + box[2] - 14, box[1] + 10);
     });
   }
-  const areas: [number, number, number, number][] = [];
-  if (layer === "art") return areas;
+  if (layer === "cards") return;
 
   const syntax = t.light ? lightSyntax : darkSyntax;
   function text(
@@ -144,16 +166,6 @@ export function draw(
     c.textBaseline = "middle";
     const middle = (i: number) =>
       y + height / 2 + (i - (lines.length - 1) / 2) * size * 1.25;
-    // Bangla marks and swashes can reach well outside the text's own box, so
-    // the area is measured from the ink.
-    const metrics = lines.map((line) => c.measureText(line));
-    const most = (of: (m: TextMetrics, i: number) => number) =>
-      Math.max(...metrics.map(of));
-    const x1 = x - most((m) => m.actualBoundingBoxLeft) - 10;
-    const x2 = x + most((m) => m.actualBoundingBoxRight) + 10;
-    const y1 = -most((m, i) => m.actualBoundingBoxAscent - middle(i)) - 10;
-    const y2 = most((m, i) => m.actualBoundingBoxDescent + middle(i)) + 10;
-    areas.push([x1, y1, x2 - x1, y2 - y1]);
     lines.forEach((line, i) => {
       const cy = middle(i);
       if (code && c.measureText(line).width <= width) {
@@ -193,7 +205,17 @@ export function draw(
   );
   if (at.code) {
     const [x, y, width, height] = at.code;
-    text(q.code, x + 36, y + 20, width - 72, height - 40, 44, 500, undefined, mono);
+    text(
+      q.code,
+      x + 36,
+      y + 20,
+      width - 72,
+      height - 40,
+      44,
+      500,
+      undefined,
+      mono,
+    );
   }
   const [px, py, pw, ph] = at.pill;
   c.textAlign = "center";
@@ -236,7 +258,6 @@ export function draw(
       optionFont,
     );
   });
-  return areas;
 }
 export async function exportDeck(slides: Quiz[], theme: number, look: Look) {
   await fontsReady();
