@@ -248,8 +248,125 @@ function corona(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
   g.fillRect(0, 0, 1600, 900);
 }
 
+/**
+ * The OLED Aurora & Starfield Atmosphere from Atmosphere.tsx, frozen for a
+ * static slide. The drifting ribbons, twinkling stars and shooting stars are
+ * drawn at mid-animation values; there is no cursor, so the cursor glow is
+ * left out. Colours are hex with an alpha byte, the only form PdfCanvas
+ * understands, and the ribbons go through an offscreen canvas (as the other
+ * skies do) so they soften when enlarged and stay identical in the PDF.
+ */
+function oledScene(g: G) {
+  // 1. Three blurred aurora ribbons over pitch black. Each is an ellipse
+  // filled with a radial gradient, screen-blended onto a small canvas.
+  const sky = canvasOf(400);
+  const p = sky.getContext("2d")!;
+  p.scale(0.25, 0.25);
+  p.globalCompositeOperation = "screen";
+  const ribbons: [
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    tilt: number,
+    stops: [at: number, color: string][],
+  ][] = [
+    // Indigo & deep violet, upper left. The HTML keyframe ends at -10 deg.
+    [520, 68, 680, 293, -10, [[0, "#4f46e559"], [0.55, "#8b5cf640"], [1, "#00000000"]]],
+    // Cyan & emerald, upper right.
+    [1152, 405, 640, 270, 12, [[0, "#06b6d34d"], [0.55, "#10b9812e"], [1, "#00000000"]]],
+    // Deep cosmic core, bottom.
+    [840, 833, 600, 248, 1, [[0, "#312e814d"], [0.55, "#0891b226"], [1, "#00000000"]]],
+  ];
+  ribbons.forEach(([cx, cy, rx, ry, tilt, stops], i) => {
+    // Mid-keyframe opacity: the ribbons breathe between 0.34 and 0.72.
+    p.globalAlpha = [0.6, 0.54, 0.45][i];
+    p.save();
+    p.translate(cx, cy);
+    p.rotate((tilt * Math.PI) / 180);
+    p.scale(rx, ry);
+    const fade = p.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [at, color] of stops) fade.addColorStop(at, color);
+    p.fillStyle = fade;
+    p.beginPath();
+    p.arc(0, 0, 1, 0, Math.PI * 2);
+    p.fill();
+    p.restore();
+  });
+  g.save();
+  g.globalCompositeOperation = "screen";
+  g.imageSmoothingQuality = "high";
+  g.drawImage(sky, 0, 0, 1600, 900);
+  g.restore();
+
+  // 2. The starfield, frozen at one twinkle phase. A fixed seed keeps the
+  // preview, the PDF and the PPTX identical.
+  let seed = 0x9e3779b9;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // Distant dust, mid-field stars, bright foreground accents, as in
+  // Atmosphere.tsx.
+  const layers: [density: number, minR: number, maxR: number, tint: string][] = [
+    [0.00014, 0.45, 0.9, "#e2e8f0"],
+    [0.000065, 0.85, 1.4, "#c7d2fe"],
+    [0.000022, 1.25, 1.9, "#a5f3fc"],
+  ];
+  const byte = (alpha: number) =>
+    Math.round(Math.min(1, Math.max(0, alpha)) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  layers.forEach(([density, minR, maxR, tint], layerIndex) => {
+    for (let i = 0; i < Math.max(18, Math.floor(1600 * 900 * density)); i++) {
+      const x = rand() * 1600;
+      const y = rand() * 900;
+      const r = minR + rand() * (maxR - minR);
+      const twinkle = 0.55 + 0.45 * Math.sin(rand() * Math.PI * 2);
+      const alpha = (0.22 + rand() * 0.62) * twinkle;
+      g.fillStyle = tint + byte(alpha);
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      // Optical halo on the brightest stars, as in the live field.
+      if (layerIndex === 2 && rand() < 0.35 && twinkle > 0.78) {
+        g.fillStyle = tint + byte(alpha * 0.14);
+        g.beginPath();
+        g.arc(x, y, r * 2.8, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  });
+
+  // 3. Two shooting stars, diagonal down-left like spawnShootingStar. A
+  // static slide holds one moment of the fade, so each keeps its own phase.
+  g.lineWidth = 1.25;
+  g.lineCap = "round";
+  for (const [x, y, vx, vy, length, phase] of [
+    [1120, 120, -8.5, 9.5, 130, 0.4],
+    [520, 60, -7.5, 8, 110, 0.65],
+  ] as const) {
+    const fade = Math.sin(phase * Math.PI) * 0.55;
+    const mag = Math.hypot(vx, vy);
+    const tailX = x - (vx / mag) * length;
+    const tailY = y - (vy / mag) * length;
+    const grad = g.createLinearGradient(x, y, tailX, tailY);
+    grad.addColorStop(0, "#e0f2fe" + byte(fade));
+    grad.addColorStop(0.35, "#818cf8" + byte(fade * 0.45));
+    grad.addColorStop(1, "#00000000");
+    g.strokeStyle = grad;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(tailX, tailY);
+    g.stroke();
+  }
+}
+
 /** Northern lights over a black, starry sky. */
 function auroraScene(g: G, t: Theme) {
+  if (t.sky === "oled") return oledScene(g);
   for (let i = 0; i < 150; i++) {
     g.fillStyle = i % 5 ? "#ffffff3d" : "#ffffff94";
     g.beginPath();
