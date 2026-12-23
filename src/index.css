@@ -18,27 +18,148 @@
   color: var(--text);
   background: var(--page);
   font-size: 14px;
-  --page: #f7f8fc;
-  --text: #191b32;
-  --soft: #474b61;
-  --muted: #686e84;
-  --accent: #6844ec;
-  --border: #e2e4ed;
-  --surface: white;
-  --pop: white;
-  --field: #fafbfe;
-  --field-text: #30364b;
-  --hover: #f5f3ff;
-  --track: #d5d8e4;
-  --good: #16af7c;
-  --warn: #b66a16;
-  --danger: #dd4350;
-  --primary: linear-gradient(100deg, #7350f7, #6039e8);
-  --primary-hover: #5932dd;
+  /* Dark atmosphere palette — the OLED aurora + starfield provides the page. */
+  --page: transparent;
+  --text: #eef1fb;
+  --soft: #c7cbe0;
+  --muted: #98a0bb;
+  --accent: #8b7bff;
+  --border: rgba(255, 255, 255, 0.12);
+  --surface: rgba(13, 15, 30, 0.55);
+  --pop: rgba(15, 17, 33, 0.72);
+  --field: rgba(255, 255, 255, 0.06);
+  --field-text: #e8eaf6;
+  --hover: rgba(255, 255, 255, 0.08);
+  --track: rgba(255, 255, 255, 0.22);
+  --good: #2ee5a8;
+  --warn: #f0b35a;
+  --danger: #ff6b78;
+  --primary: linear-gradient(100deg, #7c5cff, #45a8ff);
+  --primary-hover: #6a4dff;
   --on-primary: white;
+}
+html {
+  background: #04040a;
 }
 body {
   margin: 0;
+  background: transparent;
+}
+
+/* ─── OLED Aurora & Starfield Atmosphere ─────────────────────────────────── */
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #04040a;
+  pointer-events: none;
+}
+.aurora-layer {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(130px);
+  will-change: transform, opacity;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.aurora-1 {
+  top: -25%;
+  left: -10%;
+  width: 85vw;
+  height: 65vh;
+  background: linear-gradient(
+    to top right,
+    rgba(79, 70, 229, 0.35),
+    rgba(139, 92, 246, 0.25),
+    transparent
+  );
+  animation: aurora-ribbon-one 18s ease-in-out infinite;
+}
+.aurora-2 {
+  top: 15%;
+  right: -12%;
+  width: 80vw;
+  height: 60vh;
+  background: linear-gradient(
+    to bottom left,
+    rgba(6, 182, 212, 0.3),
+    rgba(16, 185, 129, 0.18),
+    transparent
+  );
+  animation: aurora-ribbon-two 23s ease-in-out infinite;
+}
+.aurora-3 {
+  bottom: -20%;
+  left: 15%;
+  width: 75vw;
+  height: 55vh;
+  background: linear-gradient(
+    to top,
+    rgba(49, 46, 129, 0.3),
+    rgba(8, 145, 178, 0.15),
+    transparent
+  );
+  animation: aurora-ribbon-three 27s ease-in-out infinite;
+}
+@keyframes aurora-ribbon-one {
+  0%,
+  100% {
+    transform: translate3d(-12%, -8%, 0) rotate(-14deg) scale(1);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(10%, 6%, 0) rotate(-6deg) scale(1.16);
+    opacity: 0.72;
+  }
+}
+@keyframes aurora-ribbon-two {
+  0%,
+  100% {
+    transform: translate3d(10%, -4%, 0) rotate(16deg) scale(1.05);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(-12%, 10%, 0) rotate(8deg) scale(1.2);
+    opacity: 0.66;
+  }
+}
+@keyframes aurora-ribbon-three {
+  0%,
+  100% {
+    transform: translate3d(-4%, 8%, 0) rotate(-4deg) scale(0.96);
+    opacity: 0.34;
+  }
+  50% {
+    transform: translate3d(8%, -6%, 0) rotate(6deg) scale(1.14);
+    opacity: 0.56;
+  }
+}
+.cursor-ambient-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  background: radial-gradient(
+    520px circle at 50% 50%,
+    rgba(99, 102, 241, 0.14),
+    rgba(34, 211, 238, 0.07) 42%,
+    transparent 75%
+  );
+}
+.starfield-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aurora-1,
+  .aurora-2,
+  .aurora-3 {
+    animation: none;
+  }
 }
 button,
 .actions,
@@ -89,6 +210,9 @@ svg {
 header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset;
 }
 .bar {
   height: 76px;
@@ -182,9 +306,12 @@ small {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 17px;
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
   box-shadow:
-    0 3px 8px #252b4a05,
-    0 1px 3px #252b4a03;
+    0 18px 50px #02030a55,
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 0 0 1px rgba(139, 123, 255, 0.06);
   padding: 0 22px 22px;
 }
 .heading {
@@ -371,7 +498,9 @@ textarea:focus {
   background: var(--pop);
   padding: 4px 14px 14px;
   border: 1px solid var(--border);
-  box-shadow: 0 14px 40px #0b0a1f38;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 14px 40px #0b0a1f60;
   border-radius: 14px;
 }
 .gallery h3 {
@@ -502,7 +631,9 @@ canvas {
 .overlay {
   position: fixed;
   inset: 0;
-  background: #12132ba8;
+  background: rgba(8, 9, 22, 0.78);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -514,6 +645,10 @@ canvas {
   background: var(--pop);
   padding: 28px;
   width: min(480px, 92vw);
+  border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: 0 24px 70px #02030a80;
   border-radius: 16px;
 }
 .dialog p {
@@ -553,6 +688,10 @@ canvas {
   width: min(94vw, calc((100dvh - 142px) * 1.77778));
   padding: 0;
   background: transparent;
+  border: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: white;
 }
 .expand.overlay {
@@ -569,11 +708,14 @@ canvas {
   bottom: 26px;
   left: 50%;
   transform: translateX(-50%);
-  background: #24243f;
+  background: rgba(24, 26, 48, 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
   color: white;
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   padding: 13px 21px;
-  box-shadow: 0 4px 18px #14143630;
+  box-shadow: 0 8px 28px #02030a66;
   z-index: 10;
 }
 @media (max-width: 1100px) {

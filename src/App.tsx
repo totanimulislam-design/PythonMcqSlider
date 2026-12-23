@@ -34,6 +34,7 @@ import { append, banglaExample, example, parse, type Quiz } from "./quiz";
 import { draw, exportDeck, fontsReady } from "./render";
 import { inkOf, styles, themes } from "./themes";
 import { exportPdf } from "./pdf";
+import Atmosphere from "./Atmosphere";
 
 function Slide({
   q,
@@ -258,6 +259,7 @@ export default function App() {
   );
   return (
     <>
+      <Atmosphere />
       <header>
         <div className="wrap bar">
           <div className="brand">
