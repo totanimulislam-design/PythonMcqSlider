@@ -12,7 +12,7 @@ export type Theme = {
   /** Supporting colours: aurora curtains, glass orbs, the second neon tube. */
   extra: string[];
   /** The shape of the lights in an aurora theme; curtains if left out. */
-  sky?: "ribbons" | "corona";
+  sky?: "ribbons" | "corona" | "oled";
 };
 
 // The saved deck stores a theme by its position, so add new themes at the end
@@ -236,6 +236,18 @@ export const themes: Theme[] = [
     mid: "#120618",
     accent: "#f29bff",
     extra: ["#e23dff", "#ff3d8b", "#4d7dff"],
+  },
+  {
+    // The OLED Aurora & Starfield Atmosphere from the app backdrop, frozen
+    // for the slide: pitch-black, three blurred aurora ribbons, a
+    // multi-layer starfield and shooting stars. See oledScene in skins.ts.
+    name: "OLED Aurora Starfield",
+    style: "aurora",
+    sky: "oled",
+    base: "#000000",
+    mid: "#000000",
+    accent: "#8b7bff",
+    extra: ["#4f46e5", "#06b6d4", "#10b981"],
   },
 ];
 function classic(
