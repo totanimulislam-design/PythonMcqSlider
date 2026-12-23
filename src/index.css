@@ -172,6 +172,7 @@ h2,
 .status,
 .status > span,
 .step,
+.answer-actions,
 .navigation {
   display: flex;
   align-items: center;
@@ -539,6 +540,9 @@ textarea:focus {
   color: var(--accent);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+/* Slides are 16:9 everywhere: this display ratio, the 1600x900 layout grid
+   and 1920x1080 canvas in render.ts, the 960x540pt PDF page, and the
+   13.333x7.5in PPTX page. */
 canvas {
   width: 100%;
   aspect-ratio: 16/9;
@@ -574,6 +578,28 @@ canvas {
 .answer:hover {
   background: none;
   color: var(--accent);
+}
+.answer-actions {
+  gap: 16px;
+  margin-left: auto;
+}
+.all-answer {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 550;
+  gap: 7px;
+}
+.all-answer svg {
+  width: 16px;
+  height: 16px;
+}
+.all-answer[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .switch {
   width: 36px;
@@ -623,6 +649,9 @@ canvas {
 .strip .current {
   color: var(--accent);
   font-weight: 700;
+}
+.strip button.revealed {
+  color: var(--good);
 }
 .current canvas {
   outline: 2px solid var(--accent);
@@ -800,7 +829,14 @@ canvas {
     border-radius: 13px;
   }
   .navigation {
-    gap: 5px;
+    gap: 5px 12px;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 65px;
+    padding: 8px 0;
+  }
+  .answer-actions {
+    gap: 10px;
   }
   .step {
     gap: 8px;
@@ -859,6 +895,15 @@ canvas {
   }
   .answer {
     font-size: 11px;
+  }
+  .all-answer {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+    gap: 5px;
+  }
+  .all-count {
+    display: none;
   }
   .switch {
     zoom: 0.85;
