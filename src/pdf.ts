@@ -1,57 +1,42 @@
-import { jsPDF } from "jspdf";
 import { type Look } from "./fonts";
 import { type Quiz } from "./quiz";
-import { draw, fontsReady, layout } from "./render";
+import { fontsReady, layout, paint } from "./render";
+import { PdfCanvas, PdfFile } from "./pdfCanvas";
+import { loadShaper } from "./shaper";
 import { themes } from "./themes";
-
-const PAGE = [960, 540];
 
 /**
  * Exports one page per slide, drawn by the same code as the preview so every
- * theme matches it. The artwork is stored once for each slide layout and
- * shared between pages. The text goes on top as 360 dpi images, because jsPDF
- * cannot shape Bangla text.
+ * theme matches it. Text, cards and borders are vector shapes, which stay sharp
+ * however far the reader zooms in. The backdrop is stored once, and the cards
+ * once for each slide layout.
  */
 export async function exportPdf(slides: Quiz[], theme: number, look: Look) {
   await fontsReady();
-  const pdf = new jsPDF({
-    orientation: "landscape",
-    unit: "pt",
-    format: PAGE,
-    compress: true,
-    putOnlyUsedFonts: true,
-  });
-  pdf.setProperties({ title: "Python Quiz", subject: "Quiz slides" });
-  const canvas = document.createElement("canvas");
-  const crop = document.createElement("canvas");
-  const shared = new Set<string>();
+  const text = slides.flatMap((q) => [q.title, q.code, q.labels, ...q.options]);
+  const shape = await loadShaper(
+    `Python Quiz Question 0123456789${text.join("")}`,
+  );
+  const file = new PdfFile("Python Quiz");
+  const stored = (key: string, i: number, layer: "backdrop" | "cards") =>
+    file.once(key, () => {
+      const canvas = new PdfCanvas(file, shape);
+      paint(canvas, slides[i], i, theme, look, { layer });
+      return canvas.store();
+    });
   for (let i = 0; i < slides.length; i++) {
     // Let the browser repaint between pages.
     await new Promise((done) => setTimeout(done));
-    if (i) pdf.addPage(PAGE, "landscape");
-    const art = JSON.stringify(layout(slides[i], themes[theme]));
-    let image = "";
-    if (!shared.has(art)) {
-      draw(canvas, slides[i], i, theme, look, { width: 3840, layer: "art" });
-      image = canvas.toDataURL("image/jpeg", 0.93);
-      shared.add(art);
-    }
-    // jsPDF reuses the stored image when the alias is already known.
-    pdf.addImage(image, "JPEG", 0, 0, PAGE[0], PAGE[1], art);
-    // 4800 pixels across the 1600-unit slide is 3 per unit, or 360 dpi. Only the
-    // areas with text are stored, which keeps the export fast.
-    const areas = draw(canvas, slides[i], i, theme, look, {
-      width: 4800,
-      layer: "text",
-    });
-    areas.forEach((area, n) => {
-      const [x, y] = area.map((v) => Math.max(0, Math.floor(v * 3)));
-      const w = (crop.width = Math.ceil(area[2] * 3));
-      const h = (crop.height = Math.ceil(area[3] * 3));
-      crop.getContext("2d")!.drawImage(canvas, -x, -y);
-      const text = crop.toDataURL("image/png");
-      pdf.addImage(text, "PNG", x / 5, y / 5, w / 5, h / 5, `${i}-${n}`, "FAST");
-    });
+    const page = new PdfCanvas(file, shape);
+    page.show(stored("backdrop", i, "backdrop"));
+    const cards = JSON.stringify(layout(slides[i], themes[theme]));
+    page.show(stored(cards, i, "cards"));
+    paint(page, slides[i], i, theme, look, { layer: "text" });
+    file.page(page);
   }
-  pdf.save("Python Quiz.pdf");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file.save());
+  link.download = "Python Quiz.pdf";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }

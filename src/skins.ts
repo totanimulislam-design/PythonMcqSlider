@@ -1,9 +1,11 @@
 import { faPython } from "@fortawesome/free-brands-svg-icons";
+import { trace, type Surface } from "./surface";
 import { inkOf, textOn, type Theme } from "./themes";
 
 // Slides are laid out on a 1600 x 900 grid. Canvas shadows ignore the current
-// transform, so every shadow size is multiplied by the pixel scale `k`.
-type G = CanvasRenderingContext2D;
+// transform, so every shadow size is multiplied by the pixel scale `k`. It is 1
+// for the PDF, which works in slide units.
+type G = Surface;
 export type Box = [x: number, y: number, w: number, h: number, r: number];
 export type Kind = "card" | "option" | "code" | "pill";
 export const sans = 'Kalpurush, "Inter Variable", sans-serif';
@@ -39,7 +41,9 @@ function brand(g: G, t: Theme, x: number, y: number) {
       : i
         ? "#60aff0"
         : "#ffda4b";
-    g.fill(new Path2D("M" + paths[i] + "M" + paths[i + 1]), "evenodd");
+    g.beginPath();
+    trace(g, "M" + paths[i] + "M" + paths[i + 1]);
+    g.fill("evenodd");
   });
   g.restore();
   g.fillStyle = inkOf(t);
@@ -138,35 +142,31 @@ function neonScene(g: G, t: Theme, k: number) {
   }
 }
 
-/** Northern lights: curtains of light rays over a black, starry sky. */
-function auroraScene(g: G, t: Theme) {
-  const [a, b, c] = t.extra;
-  for (let i = 0; i < 150; i++) {
-    g.fillStyle = i % 5 ? "#ffffff3d" : "#ffffff94";
-    g.beginPath();
-    g.arc((i * 523.7) % 1600, (i * i * 37.3) % 900, 0.7 + (i % 3) * 0.5, 0, 7);
-    g.fill();
-  }
-  // The curtains are drawn small and enlarged, which softens them.
-  const sky = canvasOf(400);
-  const p = sky.getContext("2d")!;
-  p.scale(0.25, 0.25);
-  p.globalCompositeOperation = "screen";
-  const curtains: [number, number, string, string, number][] = [
+type Stop = [at: number, color: string];
+/** A one-pixel-wide strip of light, to be stretched into place. */
+function strip(...stops: Stop[]) {
+  const canvas = canvasOf(1, 256);
+  const g = canvas.getContext("2d")!;
+  const fade = g.createLinearGradient(0, 0, 0, 256);
+  for (const [at, color] of stops) fade.addColorStop(at, color);
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 1, 256);
+  return canvas;
+}
+/** Hanging curtains of rays with a bright lower hem. */
+function curtains(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
+  const all: [number, number, string, string, number][] = [
     [520, 390, b, c, 0.4],
     [900, 420, c, b, 0.4],
     [735, 500, a, b, 0.62],
   ];
-  curtains.forEach(([base, height, low, high, strength], n) => {
-    const ray = canvasOf(1, 256);
-    const r = ray.getContext("2d")!;
-    const fade = r.createLinearGradient(0, 0, 0, 256);
-    fade.addColorStop(0, high + "00");
-    fade.addColorStop(0.5, high + "70");
-    fade.addColorStop(0.86, low + "f0");
-    fade.addColorStop(1, low + "00");
-    r.fillStyle = fade;
-    r.fillRect(0, 0, 1, 256);
+  all.forEach(([base, height, low, high, strength], n) => {
+    const ray = strip(
+      [0, high + "00"],
+      [0.5, high + "70"],
+      [0.86, low + "f0"],
+      [1, low + "00"],
+    );
     for (let x = -20; x < 1620; x += 4) {
       const u = x / 1600 + n * 0.37;
       const foot =
@@ -174,10 +174,96 @@ function auroraScene(g: G, t: Theme) {
       const top = height * (0.78 + 0.22 * Math.sin(u * 23 + n));
       const folds =
         0.62 + 0.24 * Math.sin(u * 41 + n) + 0.14 * Math.sin(u * 97 + n * 3);
-      p.globalAlpha = strength * folds * 0.5;
-      p.drawImage(ray, x, foot - top, 9, top);
+      g.globalAlpha = strength * folds * 0.5;
+      g.drawImage(ray, x, foot - top, 9, top);
     }
   });
+}
+/** Silky bands that swell and narrow as they sweep up to the right. */
+function ribbons(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
+  const all: [number, number, string, string, number][] = [
+    [560, 300, b, a, 0.42],
+    [860, 330, c, b, 0.4],
+    [720, 250, a, b, 0.62],
+    [790, 120, c, a, 0.5],
+  ];
+  all.forEach(([base, height, low, high, strength], n) => {
+    const band = strip(
+      [0, high + "00"],
+      [0.45, high + "80"],
+      [0.8, low + "f0"],
+      [0.88, low + "b0"],
+      [1, low + "00"],
+    );
+    for (let x = -20; x < 1620; x += 4) {
+      const u = x / 1600;
+      const middle =
+        base -
+        230 * u * u +
+        120 * Math.sin(u * 5.4 + n * 1.3) +
+        26 * Math.sin(u * 12 + n * 2.1);
+      const tall = height * (0.62 + 0.38 * Math.sin(u * 7.3 + n * 1.9));
+      g.globalAlpha = strength * (0.7 + 0.3 * Math.sin(u * 9 + n * 2.7)) * 0.55;
+      g.drawImage(band, x, middle - tall / 2, 9, tall);
+    }
+  });
+}
+/** Rays that fan out from a point above the slide, as seen from right below. */
+function corona(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
+  const all: [number, number, string, string, number][] = [
+    [780, 420, b, c, 0.4],
+    [1120, 520, c, b, 0.34],
+    [980, 560, a, b, 0.55],
+  ];
+  all.forEach(([reach, height, low, high, strength], n) => {
+    const ray = strip(
+      [0, high + "00"],
+      [0.45, high + "60"],
+      [0.84, low + "f0"],
+      [1, low + "00"],
+    );
+    for (let turn = -1.35; turn < 1.35; turn += 0.005) {
+      const u = turn + n * 0.61;
+      const far =
+        reach + 110 * Math.sin(u * 4.3 + n) + 45 * Math.sin(u * 11 + n * 2);
+      const long = height * (0.8 + 0.2 * Math.sin(u * 19 + n));
+      const folds =
+        0.6 + 0.25 * Math.sin(u * 37 + n) + 0.15 * Math.sin(u * 83 + n * 3);
+      g.save();
+      g.translate(1080, -190);
+      g.rotate(turn);
+      // Wide enough to overlap at the far end; thin rays leave a pattern there.
+      g.globalAlpha = strength * folds * 0.2;
+      g.drawImage(ray, -16, far - long, 32, long);
+      g.restore();
+    }
+  });
+  // Dim the top, where the question goes.
+  const dim = g.createLinearGradient(0, 120, 0, 420);
+  dim.addColorStop(0, "#000000a0");
+  dim.addColorStop(1, "#00000000");
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = "destination-out";
+  g.fillStyle = dim;
+  g.fillRect(0, 0, 1600, 900);
+}
+
+/** Northern lights over a black, starry sky. */
+function auroraScene(g: G, t: Theme) {
+  for (let i = 0; i < 150; i++) {
+    g.fillStyle = i % 5 ? "#ffffff3d" : "#ffffff94";
+    g.beginPath();
+    g.arc((i * 523.7) % 1600, (i * i * 37.3) % 900, 0.7 + (i % 3) * 0.5, 0, 7);
+    g.fill();
+  }
+  // The lights are drawn small and enlarged, which softens them.
+  const sky = canvasOf(400);
+  const p = sky.getContext("2d")!;
+  p.scale(0.25, 0.25);
+  p.globalCompositeOperation = "screen";
+  if (t.sky === "ribbons") ribbons(p, t);
+  else if (t.sky === "corona") corona(p, t);
+  else curtains(p, t);
   g.save();
   g.globalCompositeOperation = "screen";
   g.imageSmoothingQuality = "high";
@@ -228,30 +314,62 @@ function raised(g: G, t: Theme, k: number, b: Box, depth = 1, fill = t.base) {
 function pressed(g: G, t: Theme, k: number, b: Box) {
   const { hi, lo } = relief(t);
   const [x, y, w, h, r] = b;
-  // Built on its own canvas: "source-atop" keeps the shadows inside the shape.
-  // Clipping the slide instead makes Chromium drop everything drawn before.
-  const tile = canvasOf(Math.ceil(w * k), Math.ceil(h * k));
+  // The shading is built on its own canvas and then cut to shape.
+  const d = g.vector ? 2 : k;
+  const tile = canvasOf(Math.ceil(w * d), Math.ceil(h * d));
   const p = tile.getContext("2d")!;
-  p.scale(k, k);
-  path(p, [0, 0, w, h, r]);
+  p.scale(d, d);
   p.fillStyle = t.base;
-  p.fill();
+  p.fillRect(0, 0, w, h);
   p.fillStyle = t.light ? "#1f26460a" : "#0000001f";
-  p.fill();
-  p.globalCompositeOperation = "source-atop";
-  // This outline sits just outside the shape, so only its shadow shows.
+  p.fillRect(0, 0, w, h);
+  // The shadows are cast inwards by an outline around the shape. It is drawn
+  // far to the left, so that only its shadows land on the tile.
   const edge = 30;
+  const away = 4000;
   const round = Math.min(r, h / 2) + edge / 2;
-  path(p, [-edge / 2, -edge / 2, w + edge, h + edge, round]);
-  p.strokeStyle = t.base;
+  path(p, [-edge / 2 - away, -edge / 2, w + edge, h + edge, round]);
   p.lineWidth = edge;
-  shadow(p, k, lo, 16, 7, 7);
+  shadow(p, d, lo, 16, 7 + away, 7);
   p.stroke();
-  shadow(p, k, hi, 14, -6, -6);
+  shadow(p, d, hi, 14, -6 + away, -6);
   p.stroke();
-  g.drawImage(tile, x, y, tile.width / k, tile.height / k);
+  g.save();
+  if (g.vector) {
+    path(g, b);
+    g.clip();
+  } else {
+    // Clipping the slide makes Chromium drop everything drawn before.
+    shadow(p, d, "#0000", 0);
+    p.globalCompositeOperation = "destination-in";
+    path(p, [0, 0, w, h, r]);
+    p.fillStyle = "#000";
+    p.fill();
+  }
+  g.drawImage(tile, x, y, tile.width / d, tile.height / d);
+  g.restore();
 }
 
+/** Draws everything behind the cards, including the "Python Quiz" title. */
+export function backdrop(g: G, t: Theme, k: number) {
+  const flat = t.style === "bento" || t.style === "neu";
+  const grad = g.createLinearGradient(0, 0, 1490, 540);
+  grad.addColorStop(0, t.base);
+  grad.addColorStop(1, flat ? t.base : t.mid);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 1600, 900);
+  if (t.style === "classic") classicScene(g, t);
+  if (t.style === "glass") glassScene(g, t);
+  if (t.style === "aurora") auroraScene(g, t);
+  if (t.style === "neon") neonScene(g, t, k);
+  if (t.style === "neu") neuScene(g, t, k);
+  if (t.style === "bento") {
+    panel(g, t, undefined, k, "card", [1160, 44, 396, 106, 34]);
+    brand(g, t, 1198, 60);
+  } else brand(g, t, 88, 50);
+}
+
+/** `frost` is a blurred copy that shows through glass cards. */
 export type Scene = { image: HTMLCanvasElement; frost?: HTMLCanvasElement };
 const scenes = new Map<Theme, Map<number, Scene>>();
 export const resetScenes = () => scenes.clear();
@@ -267,25 +385,10 @@ export function scene(t: Theme, w: number): Scene {
   const g = image.getContext("2d")!;
   const k = w / 1600;
   g.scale(k, k);
-  const flat = t.style === "bento" || t.style === "neu";
-  const grad = g.createLinearGradient(0, 0, 1490, 540);
-  grad.addColorStop(0, t.base);
-  grad.addColorStop(1, flat ? t.base : t.mid);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 1600, 900);
-  if (t.style === "classic") classicScene(g, t);
-  if (t.style === "glass") glassScene(g, t);
-  if (t.style === "aurora") auroraScene(g, t);
-  if (t.style === "neon") neonScene(g, t, k);
-  if (t.style === "neu") neuScene(g, t, k);
+  backdrop(g, t, k);
   const made: Scene = { image };
   if (t.style === "glass") made.frost = blurred(image);
-  if (t.style === "bento") {
-    panel(g, t, made, k, "card", [1160, 44, 396, 106, 34]);
-    brand(g, t, 1198, 60);
-  } else brand(g, t, 88, 50);
-  // Export-sized scenes are huge and used only once or twice.
-  if (w <= 1920) sizes.set(w, made);
+  sizes.set(w, made);
   return made;
 }
 // Scaling down and back up is a blur that works in every browser; Safari has
@@ -305,7 +408,7 @@ function blurred(image: HTMLCanvasElement) {
 export function panel(
   g: G,
   t: Theme,
-  s: Scene,
+  frost: HTMLCanvasElement | undefined,
   k: number,
   kind: Kind,
   b: Box,
@@ -344,10 +447,10 @@ export function panel(
   if (t.style === "glass") {
     // Cast the shadow outside the card only; the card itself is see-through.
     g.save();
-    const outside = new Path2D();
-    outside.rect(0, 0, 1600, 900);
-    outside.roundRect(x, y, w, h, Math.min(r, h / 2));
-    g.clip(outside, "evenodd");
+    g.beginPath();
+    g.rect(0, 0, 1600, 900);
+    g.roundRect(x, y, w, h, Math.min(r, h / 2));
+    g.clip("evenodd");
     path(g, b);
     g.fillStyle = "#000";
     shadow(g, k, t.light ? "#39408030" : "#00000060", 40, 0, 14);
@@ -357,7 +460,7 @@ export function panel(
     path(g, b);
     g.clip();
     g.imageSmoothingQuality = "high";
-    if (s.frost) g.drawImage(s.frost, 0, 0, 1600, 900);
+    if (frost) g.drawImage(frost, 0, 0, 1600, 900);
     const sheen = g.createLinearGradient(x, y, x + w * 0.6, y + h);
     const [from, to] = correct
       ? [GOOD + "f2", GOOD + "d9"]
@@ -389,11 +492,7 @@ export function panel(
     tube(
       g,
       k,
-      correct
-        ? "#7dffd4"
-        : kind === "code"
-          ? t.extra[0]
-          : t.accent,
+      correct ? "#7dffd4" : kind === "code" ? t.extra[0] : t.accent,
       correct ? 1 : 0.9,
     );
   }
