@@ -243,7 +243,9 @@ export default function App() {
   async function download(format: "pdf" | "pptx") {
     setBusy(true);
     try {
-      if (format === "pdf") await exportPdf(list, theme, look);
+      // The PDF shows the same answers as the preview.
+      if (format === "pdf")
+        await exportPdf(list, theme, look, (j) => showAll || (show && j === i));
       else await exportDeck(list, theme, look);
       say(`${format.toUpperCase()} exported successfully`);
     } catch (error) {
@@ -660,7 +662,8 @@ export default function App() {
                 </p>
                 <p>
                   Export a PDF for crisp, zoom-friendly slides or a PPTX to
-                  continue editing in presentation software.
+                  continue editing in presentation software. The PDF includes
+                  the answers you have revealed.
                 </p>
                 <button
                   className="primary"
