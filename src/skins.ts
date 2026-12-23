@@ -271,6 +271,124 @@ function auroraScene(g: G, t: Theme) {
   g.restore();
 }
 
+/**
+ * A soft elliptical bloom: a radial gradient squashed into an ellipse and
+ * tilted by `turn`. `color` carries its own alpha suffix (e.g. "#4f46e559"
+ * for 35% indigo). Only ever used on a real canvas (see oledScene), where
+ * gradients follow the transform; the PDF canvas's gradients do not.
+ */
+function bloom(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  turn: number,
+  color: string,
+) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(turn);
+  g.scale(1, ry / rx);
+  const a = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+  a.addColorStop(0, color);
+  a.addColorStop(1, color.slice(0, 7) + "00");
+  g.fillStyle = a;
+  g.beginPath();
+  g.arc(0, 0, rx, 0, 7);
+  g.fill();
+  g.restore();
+}
+
+/**
+ * OLED Aurora & Starfield: pure pitch-black with blurred aurora ribbons and
+ * a three-tier starfield, frozen as a still frame of the animated page
+ * atmosphere (drifting ribbons and twinkle cannot move on a slide). The
+ * pseudo-random star field is seeded, so every size and export agrees.
+ */
+function oledScene(g: G, t: Theme) {
+  const [indigo, cyan, emerald] = t.extra;
+  // 1. Drifting aurora ribbons, drawn huge and soft in screen mode like the
+  //    page's 130-150px-blurred CSS layers (alphas mirror that stylesheet).
+  //    The lights are drawn small and enlarged, which softens them.
+  const sky = canvasOf(400);
+  const p = sky.getContext("2d")!;
+  p.scale(0.25, 0.25);
+  p.globalCompositeOperation = "screen";
+  // Indigo & violet ribbon sweeping in from the top left.
+  bloom(p, 460, 10, 760, 300, -0.24, indigo + "59");
+  bloom(p, 720, 120, 520, 210, -0.24, t.accent + "2e");
+  // Cyan & emerald ribbon sweeping in from the right.
+  bloom(p, 1400, 290, 680, 270, 0.28, cyan + "4d");
+  bloom(p, 1220, 430, 470, 190, 0.28, emerald + "2e");
+  // Deep cosmic core diffused along the bottom.
+  bloom(p, 560, 930, 640, 250, -0.07, indigo + "33");
+  bloom(p, 760, 870, 430, 170, -0.07, cyan + "26");
+  g.save();
+  g.globalCompositeOperation = "screen";
+  g.imageSmoothingQuality = "high";
+  g.drawImage(sky, 0, 0, 1600, 900);
+  g.restore();
+  // The cursor-reactive ambient glow of the page, resting upper-right here.
+  glow(g, 1100, 300, 520, t.accent + "24");
+  // 2. Starfield in three depth tiers (distant dust, mid-field, bright
+  //    accents), each frozen at a random point of its twinkle cycle.
+  let seed = 0x9e3779b9;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = seed;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const tiers = [
+    { count: 200, minR: 0.6, maxR: 1.1, tint: "226,232,240", halo: false },
+    { count: 95, minR: 1.0, maxR: 1.6, tint: "199,210,254", halo: false },
+    { count: 34, minR: 1.4, maxR: 2.2, tint: "165,243,252", halo: true },
+  ];
+  for (const tier of tiers) {
+    for (let i = 0; i < tier.count; i++) {
+      const x = rand() * 1600;
+      const y = rand() * 900;
+      const r = tier.minR + rand() * (tier.maxR - tier.minR);
+      const twinkle = 0.55 + 0.45 * Math.sin(rand() * Math.PI * 2);
+      const alpha = Math.min(1, (0.3 + rand() * 0.6) * twinkle);
+      g.fillStyle = `rgba(${tier.tint},${alpha.toFixed(3)})`;
+      g.beginPath();
+      g.arc(x, y, r, 0, 7);
+      g.fill();
+      // Optical halo on the brightest foreground stars.
+      if (tier.halo && rand() < 0.35 && twinkle > 0.78) {
+        g.fillStyle = `rgba(${tier.tint},${(alpha * 0.14).toFixed(3)})`;
+        g.beginPath();
+        g.arc(x, y, r * 2.8, 0, 7);
+        g.fill();
+      }
+    }
+  }
+  // 3. One occasional shooting star, caught mid-flight above the title.
+  const [hx, hy] = [1030, 158];
+  const [tx, ty] = [1190, 74];
+  const streak = g.createLinearGradient(hx, hy, tx, ty);
+  streak.addColorStop(0, "rgba(224,242,254,0.55)");
+  streak.addColorStop(0.35, "rgba(129,140,248,0.25)");
+  streak.addColorStop(1, "rgba(129,140,248,0)");
+  g.save();
+  g.globalCompositeOperation = "screen";
+  g.beginPath();
+  g.moveTo(hx, hy);
+  g.lineTo(tx, ty);
+  g.strokeStyle = streak;
+  g.lineWidth = 1.6;
+  g.lineCap = "round";
+  g.stroke();
+  g.fillStyle = "rgba(224,242,254,0.8)";
+  g.beginPath();
+  g.arc(hx, hy, 2, 0, 7);
+  g.fill();
+  g.restore();
+}
+
 function neuScene(g: G, t: Theme, k: number) {
   // Nested dishes pressed out of the bottom left corner.
   for (const r of [330, 235, 140])
@@ -361,6 +479,7 @@ export function backdrop(g: G, t: Theme, k: number) {
   if (t.style === "classic") classicScene(g, t);
   if (t.style === "glass") glassScene(g, t);
   if (t.style === "aurora") auroraScene(g, t);
+  if (t.style === "oled") oledScene(g, t);
   if (t.style === "neon") neonScene(g, t, k);
   if (t.style === "neu") neuScene(g, t, k);
   if (t.style === "bento") {
@@ -443,6 +562,28 @@ export function panel(
     path(g, b);
     g.fillStyle = correct ? GOOD : kind === "pill" ? t.accent : t.mid;
     g.fill();
+  }
+  if (t.style === "oled") {
+    // Pitch-black cards the sky sits behind, edged with a ribbon gradient
+    // that runs from the accent into the second aurora colour.
+    path(g, b);
+    g.fillStyle = correct
+      ? GOOD
+      : kind === "code"
+        ? "#000000e6"
+        : "#000000b3";
+    g.fill();
+    const edge = g.createLinearGradient(x, y, x + w, y + h);
+    if (correct) {
+      edge.addColorStop(0, "#7dffd4");
+      edge.addColorStop(1, "#7dffd4");
+    } else {
+      edge.addColorStop(0, t.accent + "b3");
+      edge.addColorStop(1, t.extra[1] + "73");
+    }
+    g.strokeStyle = edge;
+    g.lineWidth = 2;
+    g.stroke();
   }
   if (t.style === "glass") {
     // Cast the shadow outside the card only; the card itself is see-through.

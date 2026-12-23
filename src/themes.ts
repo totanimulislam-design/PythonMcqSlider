@@ -1,4 +1,11 @@
-export type Style = "aurora" | "classic" | "glass" | "bento" | "neon" | "neu";
+export type Style =
+  | "aurora"
+  | "classic"
+  | "glass"
+  | "bento"
+  | "neon"
+  | "neu"
+  | "oled";
 export type Theme = {
   name: string;
   style: Style;
@@ -237,6 +244,33 @@ export const themes: Theme[] = [
     accent: "#f29bff",
     extra: ["#e23dff", "#ff3d8b", "#4d7dff"],
   },
+  // OLED Aurora & Starfield: pure pitch-black slides with drifting indigo /
+  // cyan aurora ribbons and a three-tier twinkling starfield (see skins.ts).
+  // `extra` is [indigo ribbon, cyan ribbon, emerald sweep].
+  {
+    name: "OLED Aurora",
+    style: "oled",
+    base: "#000000",
+    mid: "#020208",
+    accent: "#6366f1",
+    extra: ["#4f46e5", "#06b6d4", "#10b981"],
+  },
+  {
+    name: "OLED Violet",
+    style: "oled",
+    base: "#000000",
+    mid: "#050208",
+    accent: "#8b5cf6",
+    extra: ["#7c3aed", "#2563eb", "#06b6d4"],
+  },
+  {
+    name: "OLED Lagoon",
+    style: "oled",
+    base: "#000000",
+    mid: "#010608",
+    accent: "#22d3ee",
+    extra: ["#0891b2", "#10b981", "#6366f1"],
+  },
 ];
 function classic(
   name: string,
@@ -248,6 +282,7 @@ function classic(
 }
 
 export const styles: [Style, string][] = [
+  ["oled", "OLED Aurora"],
   ["aurora", "Aurora"],
   ["glass", "Glassmorphism"],
   ["bento", "Bento grid"],
