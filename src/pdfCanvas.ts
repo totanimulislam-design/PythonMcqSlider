@@ -529,7 +529,9 @@ export class PdfCanvas implements Surface {
   }
   /** Draws text that the slide fonts lack as an image. Returns its width. */
   private pixels(text: string, x: number, y: number, squeeze: number) {
-    const k = 6;
+    // Emoji and other glyphs the fonts lack are the only sharp pixels in the
+    // PDF, so they are stored dense enough to stay crisp when zoomed.
+    const k = 16;
     this.ruler.font = this.font;
     this.ruler.textAlign = "left";
     this.ruler.textBaseline = "alphabetic";
