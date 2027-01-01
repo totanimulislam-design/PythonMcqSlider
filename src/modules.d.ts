@@ -16,6 +16,7 @@ declare module "harfbuzzjs/hbjs.js" {
   type Buffer = {
     addText(text: string): void;
     guessSegmentProperties(): void;
+    setDirection(direction: "ltr" | "rtl"): void;
     getGlyphInfosAndPositions(): {
       /** The glyph's id in the font, despite the name. */
       codepoint: number;
