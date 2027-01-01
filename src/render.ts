@@ -25,6 +25,9 @@ export const fontsReady = () =>
     document.fonts.load("16px Lipishree", "ক"),
     document.fonts.load('650 39px "Inter Variable"'),
     document.fonts.load('16px "JetBrains Mono"'),
+    document.fonts.load('16px "Noto Sans Bengali Variable"', "ক"),
+    document.fonts.load('16px "Noto Sans Arabic Variable"', "م"),
+    document.fonts.load('16px "Noto Sans Math"', "∑"),
     document.fonts.ready,
   ]).then(resetScenes));
 const darkSyntax = {
@@ -109,6 +112,10 @@ export function paint(
   }: { reveal?: boolean; k?: number; layer?: Layer },
 ) {
   const t = themes[theme];
+  // Slide coordinates are left-aligned even when a caller forces RTL text
+  // shaping. Only replace the default `start` alignment: an explicitly chosen
+  // center/right alignment still belongs to the caller.
+  if (c.direction === "rtl" && c.textAlign === "start") c.textAlign = "left";
   const at = layout(q, t);
   const tile = ([x, y, , h]: Box): Box => {
     const b = Math.min(68, h * 0.72);
@@ -118,8 +125,15 @@ export function paint(
 
   if (layer === "backdrop") return backdrop(c, t, k);
   if (layer !== "text") {
-    const { image, frost } = scene(t, layer ? 1920 : k * 1600);
-    if (!layer) c.drawImage(image, 0, 0, 1600, 900);
+    // Only Glass needs a backdrop copy for its frost. Other PDF layers draw
+    // their geometry directly and must not allocate a full-slide canvas.
+    const needsScene = !layer || t.style === "glass";
+    const made = needsScene
+      ? scene(t, layer ? (c.vector ? 400 : 1920) : k * 1600)
+      : undefined;
+    const image = made?.image;
+    const frost = made?.frost;
+    if (!layer && image) c.drawImage(image, 0, 0, 1600, 900);
     if (at.titleCard) panel(c, t, frost, k, "card", at.titleCard);
     panel(c, t, frost, k, "pill", at.pill);
     if (at.code) panel(c, t, frost, k, "code", at.code);

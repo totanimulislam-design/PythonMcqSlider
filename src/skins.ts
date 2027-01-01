@@ -8,7 +8,8 @@ import { inkOf, textOn, type Theme } from "./themes";
 type G = Surface;
 export type Box = [x: number, y: number, w: number, h: number, r: number];
 export type Kind = "card" | "option" | "code" | "pill";
-export const sans = 'Kalpurush, "Inter Variable", sans-serif';
+export const sans =
+  'Kalpurush, "Noto Sans Bengali Variable", "Noto Sans Arabic Variable", "Inter Variable", "Noto Sans Math", sans-serif';
 export const GOOD = "#0b7d5e";
 
 const path = (g: G, [x, y, w, h, r]: Box) => {
@@ -143,7 +144,7 @@ function neonScene(g: G, t: Theme, k: number) {
 }
 
 type Stop = [at: number, color: string];
-/** A one-pixel-wide strip of light, to be stretched into place. */
+/** A one-pixel-wide strip of light, used by the original canvas renderer. */
 function strip(...stops: Stop[]) {
   const canvas = canvasOf(1, 256);
   const g = canvas.getContext("2d")!;
@@ -153,7 +154,7 @@ function strip(...stops: Stop[]) {
   g.fillRect(0, 0, 1, 256);
   return canvas;
 }
-/** Hanging curtains of rays with a bright lower hem. */
+/** Hanging curtains of rays with a bright lower hem (canvas preview). */
 function curtains(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
   const all: [number, number, string, string, number][] = [
     [520, 390, b, c, 0.4],
@@ -179,7 +180,7 @@ function curtains(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
     }
   });
 }
-/** Silky bands that swell and narrow as they sweep up to the right. */
+/** Silky bands that swell and narrow as they sweep up to the right (canvas). */
 function ribbons(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
   const all: [number, number, string, string, number][] = [
     [560, 300, b, a, 0.42],
@@ -208,7 +209,7 @@ function ribbons(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
     }
   });
 }
-/** Rays that fan out from a point above the slide, as seen from right below. */
+/** Rays that fan out from a point above the slide (canvas preview). */
 function corona(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
   const all: [number, number, string, string, number][] = [
     [780, 420, b, c, 0.4],
@@ -232,13 +233,11 @@ function corona(g: CanvasRenderingContext2D, { extra: [a, b, c] }: Theme) {
       g.save();
       g.translate(1080, -190);
       g.rotate(turn);
-      // Wide enough to overlap at the far end; thin rays leave a pattern there.
       g.globalAlpha = strength * folds * 0.2;
       g.drawImage(ray, -16, far - long, 32, long);
       g.restore();
     }
   });
-  // Dim the top, where the question goes.
   const dim = g.createLinearGradient(0, 120, 0, 420);
   dim.addColorStop(0, "#000000a0");
   dim.addColorStop(1, "#00000000");
@@ -256,7 +255,8 @@ function auroraScene(g: G, t: Theme) {
     g.arc((i * 523.7) % 1600, (i * i * 37.3) % 900, 0.7 + (i % 3) * 0.5, 0, 7);
     g.fill();
   }
-  // The lights are drawn small and enlarged, which softens them.
+  // The soft lights intentionally use the same small offscreen canvas as the
+  // preview. Only this effect is rasterized; slide text and cards stay vector.
   const sky = canvasOf(400);
   const p = sky.getContext("2d")!;
   p.scale(0.25, 0.25);
@@ -274,11 +274,11 @@ function auroraScene(g: G, t: Theme) {
 /**
  * A soft elliptical bloom: a radial gradient squashed into an ellipse and
  * tilted by `turn`. `color` carries its own alpha suffix (e.g. "#4f46e559"
- * for 35% indigo). Only ever used on a real canvas (see oledScene), where
- * gradients follow the transform; the PDF canvas's gradients do not.
+ * for 35% indigo). The small effect canvas applies the same rotation and
+ * elliptical scaling before it is placed on the slide.
  */
 function bloom(
-  g: CanvasRenderingContext2D,
+  g: G,
   x: number,
   y: number,
   rx: number,
@@ -308,20 +308,16 @@ function bloom(
  */
 function oledScene(g: G, t: Theme) {
   const [indigo, cyan, emerald] = t.extra;
-  // 1. Drifting aurora ribbons, drawn huge and soft in screen mode like the
-  //    page's 130-150px-blurred CSS layers (alphas mirror that stylesheet).
-  //    The lights are drawn small and enlarged, which softens them.
+  // 1. Drifting aurora ribbons use the same small-canvas softening pass as
+  // the preview. The text, cards, stars, and shooting star remain vector.
   const sky = canvasOf(400);
   const p = sky.getContext("2d")!;
   p.scale(0.25, 0.25);
   p.globalCompositeOperation = "screen";
-  // Indigo & violet ribbon sweeping in from the top left.
   bloom(p, 460, 10, 760, 300, -0.24, indigo + "59");
   bloom(p, 720, 120, 520, 210, -0.24, t.accent + "2e");
-  // Cyan & emerald ribbon sweeping in from the right.
   bloom(p, 1400, 290, 680, 270, 0.28, cyan + "4d");
   bloom(p, 1220, 430, 470, 190, 0.28, emerald + "2e");
-  // Deep cosmic core diffused along the bottom.
   bloom(p, 560, 930, 640, 250, -0.07, indigo + "33");
   bloom(p, 760, 870, 430, 170, -0.07, cyan + "26");
   g.save();
@@ -601,7 +597,21 @@ export function panel(
     path(g, b);
     g.clip();
     g.imageSmoothingQuality = "high";
-    if (frost) g.drawImage(frost, 0, 0, 1600, 900);
+    if (frost) {
+      // Crop the frost to this card before embedding. PDF then contains only
+      // a card-sized blur tile, never a full-slide raster behind the card.
+      g.drawImage(
+        frost,
+        x,
+        y,
+        w,
+        h,
+        (x * frost.width) / 1600,
+        (y * frost.height) / 900,
+        (w * frost.width) / 1600,
+        (h * frost.height) / 900,
+      );
+    }
     const sheen = g.createLinearGradient(x, y, x + w * 0.6, y + h);
     const [from, to] = correct
       ? [GOOD + "f2", GOOD + "d9"]

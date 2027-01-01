@@ -16,11 +16,14 @@ export const defaultLook: Look = {
 };
 
 /**
- * Font stack for a choice. Kalpurush fills in the few Bangla characters that
- * Lipishree lacks, and Latin text falls through to Inter.
+ * Font stack for a choice. The two authored Bangla faces stay first so their
+ * existing appearance is preserved. The Noto faces are fallbacks for glyphs
+ * those faces do not contain; Inter remains ahead of Math for Latin and Greek.
  */
+const fallbacks =
+  '"Noto Sans Bengali Variable", "Noto Sans Arabic Variable", "Inter Variable", "Noto Sans Math", sans-serif';
 export const stackOf = (id: FontId) =>
-  `${fonts.find((font) => font.id === id)!.family}, Kalpurush, "Inter Variable", sans-serif`;
+  `${fonts.find((font) => font.id === id)!.family}, Kalpurush, ${fallbacks}`;
 
 export const hasBangla = (text: string) => /[\u0980-\u09ff]/.test(text);
 

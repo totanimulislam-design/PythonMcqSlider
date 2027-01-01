@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
+@import "@fontsource-variable/noto-sans-arabic";
+@import "@fontsource-variable/noto-sans-bengali";
+@import "@fontsource/noto-sans-math/math-400.css";
 @import "@fontsource/jetbrains-mono/400.css";
 @font-face {
   font-family: Kalpurush;
